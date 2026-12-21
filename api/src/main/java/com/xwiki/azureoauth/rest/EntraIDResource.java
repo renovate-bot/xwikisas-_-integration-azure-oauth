@@ -58,11 +58,11 @@ public interface EntraIDResource extends XWikiRestComponent
      * Removing users is refused for a configuration that doesn't target a single tenant (blank tenant or multi-tenant
      * alias), since its users can't be told apart from the users of other tenants.
      *
-     * @return status code 201 if a new job has been created, status code 200 if a job with the same ID already
-     *     exists, status code 400 if users should be removed and the configuration doesn't target a single tenant, or
-     *     status code 404 if there is no Entra ID client configuration with the given name
-     * @throws XWikiRestException with status code 401 if the user requesting is missing admin rights, or code 500
-     *     if any error occurs
+     * @return status code 201 if a new job has been created, status code 200 if a job with the same ID already exists,
+     *     status code 400 if users should be removed and the configuration doesn't target a single tenant, or status
+     *     code 404 if there is no Entra ID client configuration with the given name
+     * @throws XWikiRestException with status code 403 if the CSRF token is missing or invalid, status code 401 if
+     *     the user requesting is missing admin rights, or code 500 if any error occurs
      * @since 2.1
      */
     @POST

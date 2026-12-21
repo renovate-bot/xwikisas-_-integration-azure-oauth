@@ -35,7 +35,9 @@ import javax.ws.rs.core.Response;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.slf4j.Logger;
 import org.xwiki.component.annotation.Component;
+import org.xwiki.csrf.CSRFToken;
 import org.xwiki.job.Job;
+import org.xwiki.job.JobException;
 import org.xwiki.job.JobExecutor;
 import org.xwiki.rest.XWikiRestException;
 import org.xwiki.security.authorization.AccessDeniedException;
@@ -77,6 +79,9 @@ public class DefaultEntraIDResource implements EntraIDResource
     @Inject
     private JobExecutor jobExecutor;
 
+    @Inject
+    private CSRFToken csrf;
+
     @Override
     public Response xwikiLogin(String redirectDocument) throws XWikiRestException
     {
@@ -101,7 +106,7 @@ public class DefaultEntraIDResource implements EntraIDResource
     public Response syncUsers() throws XWikiRestException
     {
         try {
-            contextualAuthorizationManager.checkAccess(Right.ADMIN);
+            checkAuthorization();
             Map<String, String[]> parameters = wikiContextProvider.get().getRequest().getParameterMap();
             String disable = parameters.get("disable")[0];
             String remove = parameters.get("remove")[0];
@@ -124,21 +129,12 @@ public class DefaultEntraIDResource implements EntraIDResource
                 return Response.status(Response.Status.BAD_REQUEST).build();
             }
 
-            List<String> jobId = new ArrayList<>(List.of("entra", "users", "sync", disable, remove));
-            if (configurationName != null) {
-                jobId.add(configurationName);
-            }
-            Job job = this.jobExecutor.getJob(jobId);
-            if (job == null) {
-                EntraIDUsersSyncJobRequest entraIdUsersSyncJobRequest = new EntraIDUsersSyncJobRequest(jobId,
-                    configurationName, Boolean.parseBoolean(disable), Boolean.parseBoolean(remove));
-                this.jobExecutor.execute(EntraIDUsersSyncJob.JOB_TYPE, entraIdUsersSyncJobRequest);
-                return Response.status(201).build();
-            } else {
-                return Response.status(200).build();
-            }
+            return startSyncJob(disable, remove, configurationName);
+        } catch (SecurityException securityException) {
+            this.logger.warn("Invalid CSRF token.", securityException);
+            throw new WebApplicationException(Response.Status.FORBIDDEN);
         } catch (AccessDeniedException deniedException) {
-            logger.warn("Failed to synchronize users with EntraID due to restricted rights.");
+            this.logger.warn("Failed to synchronize users with EntraID due to restricted rights.", deniedException);
             throw new WebApplicationException(Response.Status.UNAUTHORIZED);
         } catch (Exception e) {
             String errorMessage = String.format("Failed to synchronize users with EntraID. Root cause is: [%s]",
@@ -146,5 +142,32 @@ public class DefaultEntraIDResource implements EntraIDResource
             logger.warn(errorMessage, e);
             throw new WebApplicationException(Response.Status.INTERNAL_SERVER_ERROR);
         }
+    }
+
+    private Response startSyncJob(String disable, String remove, String configurationName) throws JobException
+    {
+        List<String> jobId = new ArrayList<>(List.of("entra", "users", "sync", disable, remove));
+        if (configurationName != null) {
+            jobId.add(configurationName);
+        }
+        Job job = this.jobExecutor.getJob(jobId);
+        if (job == null) {
+            EntraIDUsersSyncJobRequest entraIdUsersSyncJobRequest = new EntraIDUsersSyncJobRequest(jobId,
+                configurationName, Boolean.parseBoolean(disable), Boolean.parseBoolean(remove));
+            this.jobExecutor.execute(EntraIDUsersSyncJob.JOB_TYPE, entraIdUsersSyncJobRequest);
+            return Response.status(201).build();
+        } else {
+            return Response.status(200).build();
+        }
+    }
+
+    private void checkAuthorization() throws SecurityException, AccessDeniedException
+    {
+
+        String token = this.wikiContextProvider.get().getRequest().getHeader("xwiki-form-token");
+        if (!this.csrf.isTokenValid(token)) {
+            throw new SecurityException();
+        }
+        this.contextualAuthorizationManager.checkAccess(Right.ADMIN);
     }
 }

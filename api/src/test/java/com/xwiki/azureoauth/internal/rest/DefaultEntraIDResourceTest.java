@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.xwiki.csrf.CSRFToken;
 import org.xwiki.job.JobException;
 import org.xwiki.job.JobExecutor;
 import org.xwiki.model.reference.DocumentReference;
@@ -67,6 +68,8 @@ import static org.mockito.Mockito.when;
 @ComponentTest
 class DefaultEntraIDResourceTest
 {
+    private static final String INVALID_CSRF_MESSAGE = "Invalid CSRF token.";
+
     @InjectMockComponents
     private DefaultEntraIDResource defaultEntraIDResource;
 
@@ -87,6 +90,9 @@ class DefaultEntraIDResourceTest
 
     @MockComponent
     private EntraIDClientConfigurationStore configurationStore;
+
+    @MockComponent
+    private CSRFToken csrfToken;
 
     @Mock
     private EntraIDClientConfiguration defaultConfiguration;
@@ -111,6 +117,8 @@ class DefaultEntraIDResourceTest
         when(wikiContextProvider.get()).thenReturn(wikiContext);
         when(wikiContext.getWiki()).thenReturn(wiki);
         when(wikiContext.getRequest()).thenReturn(request);
+        when(this.request.getHeader("xwiki-form-token")).thenReturn("validToken");
+        when(this.csrfToken.isTokenValid("validToken")).thenReturn(true);
     }
 
     @Test
@@ -153,6 +161,35 @@ class DefaultEntraIDResourceTest
 
         assertEquals(401, exception.getResponse().getStatus());
         assertEquals("Failed to synchronize users with EntraID due to restricted rights.", logCapture.getMessage(0));
+    }
+
+    @Test
+    void syncUsersWithInvalidCSRFToken() throws Exception
+    {
+        when(this.request.getHeader("xwiki-form-token")).thenReturn("invalidToken");
+        when(this.request.getParameterMap()).thenReturn(
+            Map.of("disable", new String[] { "true" }, "remove", new String[] { "true" }));
+
+        WebApplicationException exception =
+            assertThrows(WebApplicationException.class, () -> this.defaultEntraIDResource.syncUsers());
+
+        assertEquals(403, exception.getResponse().getStatus());
+        assertEquals(INVALID_CSRF_MESSAGE, this.logCapture.getMessage(0));
+        verify(this.contextualAuthorizationManager, never()).checkAccess(any());
+        verify(this.jobExecutor, never()).execute(any(), any());
+    }
+
+    @Test
+    void syncUsersWithoutCSRFToken() throws Exception
+    {
+        when(this.request.getHeader("xwiki-form-token")).thenReturn(null);
+
+        WebApplicationException exception =
+            assertThrows(WebApplicationException.class, () -> this.defaultEntraIDResource.syncUsers());
+
+        assertEquals(403, exception.getResponse().getStatus());
+        assertEquals(INVALID_CSRF_MESSAGE, this.logCapture.getMessage(0));
+        verify(this.jobExecutor, never()).execute(any(), any());
     }
 
     @Test
