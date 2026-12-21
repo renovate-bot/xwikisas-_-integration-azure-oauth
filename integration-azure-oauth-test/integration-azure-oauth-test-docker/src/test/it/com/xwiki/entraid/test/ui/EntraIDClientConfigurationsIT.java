@@ -176,6 +176,7 @@ class EntraIDClientConfigurationsIT
             .uri(URI.create(String.format("%s/entraid/user/sync?disable=true&remove=true&configuration=%s", baseURL,
                 configuration)))
             .header("Authorization", "Basic " + credentials)
+            .header("XWiki-Form-Token", testUtils.getSecretToken())
             .POST(HttpRequest.BodyPublishers.noBody()).build();
         return HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
     }

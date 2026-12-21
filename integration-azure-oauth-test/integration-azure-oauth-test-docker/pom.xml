@@ -86,6 +86,12 @@
       <version>${oidcpro.version}</version>
       <type>xar</type>
     </dependency>
+    <dependency>
+      <groupId>org.xwiki.contrib.oidc</groupId>
+      <artifactId>oidc-provider</artifactId>
+      <version>2.32.0</version>
+      <type>jar</type>
+    </dependency>
     <!-- Test only dependencies. -->
     <dependency>
       <groupId>org.xwiki.platform</groupId>
